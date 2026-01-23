@@ -108,7 +108,7 @@ Alpha158是如何计算的
 
 `DropnaProcessor` 用于删除缺失值，而 `CSZScoreNorm` 则是对数据进行横截面标准化处理。
 
-
+数据存储/读取的优化 : [file_storage_notes](./file_storage.md)
 
 # Processor
 
@@ -207,3 +207,4 @@ data_handler_config:
 ## 一句话总结
 
 fit 定义了你看待世界的“标尺”（基于历史经验），process 是用这把“标尺”去衡量所有数据（无论是历史的还是未来的）。
+
