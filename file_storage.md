@@ -2,6 +2,10 @@
 # Qlib数据存储结构
 
 
+![performance](./imgs//Qlib_performance.png)
+
+如图所示，Qlib 在数据读取性能上比其他主流方案更优秀。
+
 打开 `qlib/data/storage/file_storage.py`。
 找到 `FileFeatureStorage` 类。
 看它的 `__getitem__` 或 `read` 方法，你会看到它是如何使用 `np.memmap` 或者 `struct.unpack` 来实现底层读取的。这将是你理解“高性能”最直观的窗口。
