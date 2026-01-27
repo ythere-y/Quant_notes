@@ -34,7 +34,7 @@ Qlib 最强大的地方在于它的数据处理和表达式引擎。
   * `qlib/contrib/data/handler.py`: 查看 Alpha158 类。注意它的标签定义 `Ref($close, -2)/Ref($close, -1) - 1`（这代表 T+1 到 T+2 的收益率，为什么不是 T 到 T+1？因为 T 日只能在收盘后拿到数据，T+1 才能交易）。
   * 核心概念：Qlib 的表达式引擎（Expression Engine）。尝试理解 Ref, Mean, Std 等操作符是如何在 C++ 层或 Python 层高效计算的。
 
-2. 模型层（Model）：预测的核心 DOING
+2. 模型层（Model）：预测的核心 DONE
 
 * 学习目标：如何自定义一个模型。
 
@@ -44,7 +44,7 @@ Qlib 最强大的地方在于它的数据处理和表达式引擎。
   * 核心概念：Dataset 接口。理解 DatasetH（Handler Dataset）是如何通过 prepare("train") 返回特征矩阵（X）和标签（y）的。
 
 
-3. 策略与回测（Strategy & Backtest）：交易模拟
+3. 策略与回测（Strategy & Backtest）：交易模拟 DOING
 
 * 学习目标：信号（Signal）是如何变成持仓（Position）的。
 * 查看代码：

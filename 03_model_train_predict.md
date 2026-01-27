@@ -66,9 +66,20 @@ TODO:去学习 lgb.Dataset做了什么内存优化。
 ## 模型训练 (fit) 与 预测 (predict)
 
 
+实践代码在[text](train_model/inspect_predict.py)
+
 ### Fit:
 
 代码：`lgb.train(self.params, ds[0], ...)`
 这就是标准的 LightGBM 训练 API。它接收上面做好的 lgb.Dataset，并在 valid_sets 上做早停（Early Stopping）。
 
 亮点：它注册了 R.log_metrics 回调，这样训练过程中的 Loss 曲线会自动记录到 MLflow/Qlib Recorder 中。
+
+
+### Predict:
+
+代码：`self.model.predict(x.values, num_iteration=self.best_iteration_)`
+
+但是这里在一个实验 `R` 中，所以可以直接用 `SingalRecord` 来记录预测结果。
+
+
