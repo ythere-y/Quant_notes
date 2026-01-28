@@ -4,15 +4,15 @@
 
 主要关注：
 
-`PortAnaRecord`
+`PortAnaRecord` DONE
 
 `SimulatorExecutor`
 
-`TopkDropoutExecutor`
+`TopkDropoutExecutor` DONE
 
 `backtest_loop`函数
 
-`Position`
+`Position` DONE
 
 ## 使用 `PortAnaRecord` 进行回测结果分析
 

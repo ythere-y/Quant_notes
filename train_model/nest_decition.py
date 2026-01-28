@@ -115,14 +115,14 @@ class NestedDecisionExecutionWorkflow:
     market = "csi300"
     # benchmark = "SH000300"
     # benchmark = "SH600000"
-    benchmark = None
+    benchmark = None  # FIXME
     data_handler_config = {
         "start_time": "2020-01-01",
         "end_time": "2020-01-11",
         "fit_start_time": "2020-01-01",
         "fit_end_time": "2020-01-08",
         "instruments": market,
-    }
+    }  # FIXME: make sure the data range covers the backtest range
 
     task = {
         "model": {
