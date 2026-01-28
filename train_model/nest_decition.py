@@ -113,16 +113,30 @@ from qlib.backtest import collect_data
 
 class NestedDecisionExecutionWorkflow:
     market = "csi300"
-    # benchmark = "SH000300"
+    benchmark = "SH000300"
     # benchmark = "SH600000"
-    benchmark = None  # FIXME
+    data_handler_date_range = {
+        "start_time": "2021-05-01",
+        "end_time": "2021-05-31",
+        "fit_start_time": "2021-05-01",
+        "fit_end_time": "2021-05-20",
+    }
+    dataset_segments_date_range = {
+        "train": ("2021-05-01", "2021-05-20"),
+        "valid": ("2021-05-21", "2021-05-25"),
+        "test": ("2021-05-26", "2021-05-31"),
+    }
+    backtest_date_range = {
+        "start_time": "2021-05-26",
+        "end_time": "2021-05-31",
+    }
     data_handler_config = {
-        "start_time": "2020-01-01",
-        "end_time": "2020-01-11",
-        "fit_start_time": "2020-01-01",
-        "fit_end_time": "2020-01-08",
+        "start_time": data_handler_date_range["start_time"],
+        "end_time": data_handler_date_range["end_time"],
+        "fit_start_time": data_handler_date_range["fit_start_time"],
+        "fit_end_time": data_handler_date_range["fit_end_time"],
         "instruments": market,
-    }  # FIXME: make sure the data range covers the backtest range
+    }
 
     task = {
         "model": {
@@ -150,9 +164,9 @@ class NestedDecisionExecutionWorkflow:
                     "kwargs": data_handler_config,
                 },
                 "segments": {
-                    "train": ("2020-01-01", "2020-01-08"),
-                    "valid": ("2020-01-09", "2020-01-10"),
-                    "test": ("2020-01-10", "2020-01-11"),
+                    "train": dataset_segments_date_range["train"],
+                    "valid": dataset_segments_date_range["valid"],
+                    "test": dataset_segments_date_range["test"],
                 },
             },
         },
@@ -209,8 +223,8 @@ class NestedDecisionExecutionWorkflow:
             },
         },
         "backtest": {
-            "start_time": "2020-01-10",
-            "end_time": "2020-01-11",
+            "start_time": backtest_date_range["start_time"],
+            "end_time": backtest_date_range["end_time"],
             "account": 100000000,
             "exchange_kwargs": {
                 "freq": "1min",
@@ -240,9 +254,7 @@ class NestedDecisionExecutionWorkflow:
             exists_skip=True,
         )
         provider_uri_map = {"1min": provider_uri_1min, "day": provider_uri_day}
-        qlib.init(
-            provider_uri=provider_uri_map, dataset_cache=None, expression_cache=None
-        )
+        qlib.init(provider_uri=provider_uri_map)
 
     def _train_model(self, model, dataset):
 
@@ -279,8 +291,8 @@ class NestedDecisionExecutionWorkflow:
         test_df = D.features(
             [self.benchmark],
             ["$close"],
-            start_time="2020-01-10 00:00:00",
-            end_time="2020-01-11 23:59:59",
+            start_time=self.backtest_date_range["start_time"],
+            end_time=self.backtest_date_range["end_time"],
             freq="1min",
         )
         if test_df.empty:

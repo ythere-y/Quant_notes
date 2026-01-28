@@ -14,6 +14,9 @@
 
 `Position` DONE
 
+
+高频交易以及其中的yield理解 DONE
+
 ## 使用 `PortAnaRecord` 进行回测结果分析
 
 
@@ -203,13 +206,245 @@ path = `Qlib/qlib/qlib/contrib/strategy/signal_strategy.py`
 
 
 
-## Executor中使用Yield来兼容RL DOING
+## 高频交易以及其中的yield理解
 
 查看博客：[blog](https://qlib.readthedocs.io/en/latest/component/highfreq.html)
 
+Yield 机制的理解代码:[Yield](train_model/inspect_yield.py)
+
 实践代码: [Code](train_model/nest_decition.py)
 
-目前还是有些问题，使用大量数据，这个方法占用内存过高且数据处理极慢；使用少量数据后，有数据缺失问题。还需要FIX
+### 总结
+
+因为除了 `track_data` 用于 RL 训练外，标准回测并不依赖这些流式数据来计算结果。所以目前的流程是没用用到yield向上传递的数据的，但是保留了这么一个过程，以便未来可以更方便地集成 RL 训练。
+
+### 流程总览
+
+一、 核心任务：回测到底在做什么？
+
+回测（Backtest）就好比你在玩一个股市模拟经营游戏，但这个游戏的每一天、每一分钟的行情，都是历史上真实发生过的。
+
+你的任务是：
+
+带着一笔假钱（比如 1000 万），穿越回过去（比如 2020 年 1 月 1 日），按照你的策略每天买卖股票，一直玩到游戏结束（比如 2020 年 12 月 31 日）。最后看看你的账户变成了多少钱。
+
+为了完成这个游戏，Qlib 在后台必须不断循环做以下 4 件事情：
+
+1. 看时间：现在是几点？（1月1日？1月2日？）
+2. 做决策：策略说今天要买啥、卖啥？
+3. 算账单：根据今天的市场价格，你真的买到了吗？花了多少钱？还剩多少钱？
+4. 记日记：把今天的盈亏、持仓记录下来，留着最后画图分析。
+
+二、 详细流程：每天都在发生什么？
+
+在 Qlib 的代码里，这个过程被设计成了一个层层递进的循环。你可以想象成是一个大老板带着一个小经理在干活。
+
+角色分配
+
+* 大老板 (Outer Strategy/Executor)：负责定大方向。比如“今天（日线）我要买这 5 只股票”。
+* 小经理 (Inner Strategy/Executor)：负责具体执行。比如“老板说今天要买腾讯，那我得看看今天上午 10:30 价格怎么样，分批买入”。
+* 市场 (Exchange/Simulator)：负责判定成交。
+
+具体步骤演练（以 2021-05-26 这一天为例）
+
+第 1 步：大老板开早会 (Strategy.generate_trade_decision)
+
+* 时间：2021-05-26 开盘前。
+* 动作：外层策略（Strategy）拿到昨天的行情数据，用模型预测了一下，生成一份今日目标订单（Trade Decision）。
+* 指令：比如“买入平安银行 1000 股，卖出茅台 500 股”。
+
+第 2 步：交给经理去执行 (NestedExecutor)
+
+* 动作：代码进入 NestedExecutor（嵌套执行器）。
+* 逻辑：把“一天”这个大任务，切分成细碎的时间片（比如 4 小时交易时间，或者切成 48 个 30 分钟）。
+* 循环：经理开始盯着时钟，每过 30 分钟或者 1 分钟就做一次操作。
+
+第 3 步：最底层的真实交易 (SimulatorExecutor)
+
+* 这是最脏最累的活，也是只要你如果不开启 RL 训练，真正干活的地方。
+* 核对资金：你要买 1000 股平安银行，账户里现金够不够？
+* 核对价格：现在的市场价是多少？（从历史数据里查）
+* 核对成交：有没有停牌？有没有涨跌停限制？
+* 记账：
+  * 扣除现金（含手续费）。
+  * 增加持仓股票数量。
+  * 这就是 _collect_data 里 trade_exchange.deal_order 做的事。
+
+第 4 步：日终结算 (Update Account)
+
+* 时间：2021-05-26 收盘。
+* 动作：把今天所有的买卖加起来。
+* 结果：不管是大老板还是小经理，最后都要向总账本 (Account) 汇报。
+* 你的持仓市值变了吗？
+* 今天的收益率是多少？
+* 这就是 trade_account.update_bar_end 做的事。
+
+
+第 5 步：生成报表 (Yield Result)
+
+* 这一天的活干完了，系统把这一天的结果打包，像丢包裹一样丢给外面（这就是 yield）。
+* 外面的程序接住包裹，存到列表里。
+* 日期变更：时间跳到 2021-05-27，重复第 1 步。
+
+三、 为什么代码里看起来那么复杂？
+
+你可能会问：“不就是循环遍历每一天，然后计算加减法吗？为什么要搞那么多 Class 和 yield？”
+
+这是为了解决两个复杂场景：
+
+1. 高频/日内回测（俄罗斯套娃模式）
+
+有时候策略是：“我想今天买腾讯，但我不想开盘一口气全买，我想每隔 30 分钟根据盘口情况买一点”。
+这就形成了嵌套：
+
+* 外层循环：按天走（05-26 -> 05-27）。
+* 内层循环：按分钟走（09:30 -> 09:31 -> ... -> 15:00）。
+* Qlib 的 NestedExecutor 就是专门处理这种“循环套循环”的，它要把外层的大订单拆给内层去慢慢执行。
+
+2. 强化学习 (RL) 训练（这游戏我不自己玩，我教 AI 玩）
+
+如果是普通的写死策略，一口气跑完就行。但如果是训练 AI：
+
+* AI 需要：看一眼现在的状态 -> 在大脑里思考一下 -> 给出一个动作 -> 只要这一步的结果。
+* 所以程序不能一口气把回测跑完，必须跑一步、停一下、问问 AI、再跑一步。
+* 这就是 yield 的作用：把控制权交出来，等待 AI 的指令。
+
+
+### 代码映射
+
+1. 角色一：大老板 (Backtest Engine & Outer Strategy)
+
+职能：掌管大局，按“天”推进，决定今天要干什么。
+
+* 对应代码文件：`Qlib/qlib/qlib/backtest/backtest.py`
+* 核心动作：
+  1. 开早会 (生成日线决策)：
+    ```python
+    _trade_decision: BaseTradeDecision = trade_strategy.generate_trade_decision(_execute_result)
+    ```
+    > 解读：老板（Strategy）看了一眼昨天的报表（`_execute_result`），拍板决定今天的交易目标（比如：买入腾讯，卖出阿里）。
+
+  2. 下发任务 (委托执行)：
+    ```python
+    _execute_result = yield from trade_executor.collect_data(_trade_decision, level=0)
+    ```
+
+    > 解读：老板不亲自去柜台填单子，而是把决策（`_trade_decision`）扔给执行器（`trade_executor`），并坐在办公室等结果（`_execute_result`）。
+
+
+2. 角色二：中层经理 (NestedExecutor)
+
+职能：拆解任务。老板说“今天买”，经理负责把“今天”切分成48个“30分钟”，盯着时间一点点推进。
+
+* 对应代码文件：`Qlib/qlib/qlib/backtest/executor.py` -> `class NestedExecutor`
+
+* 核心动作：
+  1. 盯着时钟 (内层循环)：
+    ```python
+    while not self.inner_executor.finished():
+    ```
+    > 解读：这是一个 while 循环。假设外层是“天”，内层是“30分钟”。只要这一天还没收盘（finished返回False），经理就一直在这个循环里转。
+
+  2. 微调战术 (内层策略)：
+    ```python
+    res = self.inner_strategy.generate_trade_decision(_inner_execute_result)
+    ```
+    > 解读：虽然老板给了大方向，但在每30分钟里，经理的助手（inner_strategy，比如 TWAP 算法）会决定这30分钟具体下单多少。
+
+  3. 把活派给下级 (递归调用)：
+    ```python
+    _inner_execute_result = yield from self.inner_executor.collect_data(...)
+    ```
+    > 解读：中层经理也不亲自填单，他把这30分钟的任务，派给了下一级（可能是5分钟的执行器，也可能是最终的市场模拟器）。
+
+
+3. 角色三：柜台/市场 (SimulatorExecutor)
+
+职能：脏活累活。核对资金，确认成交，打印回单。
+
+* 对应代码文件：`Qlib/qlib/qlib/backtest/executor.py` -> `class SimulatorExecutor`
+
+* 核心动作：
+  1. 拿到具体订单：
+    ```python
+    for order in self._get_order_iterator(trade_decision):
+    ```
+    > 解读：柜台拿到了一沓具体的买卖单子，一张张处理。
+
+  2. 一手交钱一手交货 (核心交易)：
+    ```python
+    trade_val, trade_cost, trade_price = self.trade_exchange.deal_order(
+        order,
+        trade_account=self.trade_account, # 把账本交出去扣钱
+        ...
+    )
+    ```
+    > 解读：这是全系统最关键的一行。deal_order 会去查询历史真实价格，扣除账户里的现金，增加持仓股票。这就相当于真实成交了。
+
+  3. 打印小票 (返回结果)：
+    ```python
+    execute_result.append((order, trade_val, trade_cost, trade_price))
+    ```
+    > 解读：把这笔交易花了多少钱、买了多少股记下来，准备向上汇报。
+
+
+4. 角色四：会计 (Account)
+
+职能：日终/节点结算。不管你们怎么买卖，最后得算总账。
+
+* 对应代码文件：`Qlib/qlib/qlib/backtest/executor.py` -> `BaseExecutor` (所有执行器的基类)
+* 核心动作：
+  1. 结算入账：
+    ```python
+    self.trade_account.update_bar_end(...)
+    ```
+    > 解读：无论大老板还是小经理，每执行完一步（比如这一天过完了），都要调用这个会计功能。它会根据最新的收盘价，算出你现在总资产是多少，盈亏比例是多少。
+
+5. 特殊机制：传送带 (Yield / Yield From)
+
+职能：向上汇报流水，或者暂停等待指示。
+
+* 代码体现：
+  * 向上冒泡数据：
+    ```python
+    yield_res = yield from obj
+    ```
+    > 对应的行为：底层的柜台打出了一行日志（或者RL需要的状态），通过这个传送带，越过经理，直接送到最外面的老板手上。
+
+  * RL 暂停等待：
+    ```python
+    if isinstance(res, GeneratorType):
+        res = yield from res
+    ```
+    > 对应的行为：如果此时是一个 AI 在控制，经理会在这里按“暂停键”，把当前状态发出去（yield），等着 AI 传回一个指令（send/return），收到指令后才继续往下走。
+
+### 总结全景图
+
+```mermaid
+graph TD
+    A[backtest.py: collect_data_loop] -- 1. 生成大决策 --> B(Strategy)
+    A -- 2. 派活 (yield from) --> C[executor.py: NestedExecutor]
+    
+    subgraph 中层经理的循环
+    C -- 3. 每一个时间片 (while not finished) --> D(Inner Strategy)
+    D -- 4. 生成小订单 --> C
+    C -- 5. 派活 (yield from) --> E[executor.py: SimulatorExecutor]
+    end
+    
+    subgraph 市场柜台
+    E -- 6. 处理具体订单 (for order) --> F[Exchange deal_order]
+    F -- 7. 扣钱/加仓 --> G(Account)
+    end
+    
+    G -- 8. 汇报小票 (return result) --> E
+    E -- 汇报 --> C
+    C -- 9. 每日结算 (update_bar_end) --> D
+    C -- 汇报 --> A
+```
+
+关于 yield 设计的绘图结果：
+
+![yield_design](imgs/yield_design.png)
 
 ## 生成结果：
 
