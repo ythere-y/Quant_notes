@@ -44,7 +44,7 @@ Qlib 最强大的地方在于它的数据处理和表达式引擎。
   * 核心概念：Dataset 接口。理解 DatasetH（Handler Dataset）是如何通过 prepare("train") 返回特征矩阵（X）和标签（y）的。
 
 
-3. 策略与回测（Strategy & Backtest）：交易模拟 DOING
+3. 策略与回测（Strategy & Backtest）：交易模拟 DONE
 
 * 学习目标：信号（Signal）是如何变成持仓（Position）的。
 * 查看代码：
@@ -57,17 +57,19 @@ Qlib 最强大的地方在于它的数据处理和表达式引擎。
 
 想要增加简历竞争力，你需要产出 **“不仅会用，还能改进”** 的经历。
 
-1. 实现一个新的 Alpha 因子
+1. 实现一个新的 Alpha 因子 FIXME
 * 动作：找一篇经典的因子挖掘 paper（或者简单的均线策略），不用 Python 写循环，而是试着用 Qlib 的表达式语言（如 `Mean($close, 5) > Mean($close, 10)`）来实现它。
 * 价值：展示你对 Qlib 数据处理流的理解以及因子挖掘能力。
-2. 自定义模型（Model）
+2. 自定义模型（Model） DONE
 * 动作：如果是做深度学习方向，尝试写一个适配器，把一个新的 PyTorch 模型（比如 Transformer 或 LSTM）封装成 Qlib 的 BaseModel。
     * 你需要继承 BaseModel，实现 fit（训练逻辑）和 predict（推理逻辑）。
     * 参考 `qlib/examples/benchmarks/Transformer` 下的代码。
 * 价值：证明你有这类 pipeline 的工程化落地能力。
+
 3. 深入理解“Rolling”机制
 * 动作：研究 `qlib/examples/benchmarks_dynamic`。真实交易中，模型需要不断用新数据更新（Rolling Update）。
 * 价值：这是业界最真实的场景，比静态回测更有说服力。
+
 4. 参与开源贡献（Contribution）
 * 初级：修复文档中的错别字、补充注释。
 * 中级：添加新的数据集支持（Contrib Data）或修复 Issue 区的 Bug。
